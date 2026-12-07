@@ -252,6 +252,16 @@ test.describe("the settings", () => {
     await expect(page.locator(".timeline-bar", { hasText: "Gym" })).toHaveCount(0);
   });
 
+  test("hideCalendars hides each event of the calendars that it names", async ({ page }) => {
+    await fakeWeather(page);
+    await fakeConfig(page, { hideCalendars: "personal, holidays@example.com", showAllDay: true });
+    await open(page, "full");
+    // Gym and the plumber are in Personal, the holiday in Holidays.
+    await expect(page.locator(".event-title")).toHaveText(["Design review", "Focus time"]);
+    await expect(page.locator(".timeline-bar", { hasText: "Gym" })).toHaveCount(0);
+    await expect(event(page, "Local holiday")).toHaveCount(0);
+  });
+
   test("Fahrenheit asks Open-Meteo for Fahrenheit", async ({ page }) => {
     const requests = await fakeWeather(page);
     await fakeConfig(page, { unit: "fahrenheit" });

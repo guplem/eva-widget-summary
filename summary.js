@@ -233,6 +233,35 @@ export function titleFilter(source) {
   };
 }
 
+/** The limits of the `hideCalendars` setting, so a long setting cannot slow the widget. */
+export const maxCalendarsLength = 2000;
+export const maxCalendars = 100;
+
+/**
+ * The `hideCalendars` setting as a test of a calendar id: true hides each event of the calendar. The
+ * setting holds calendar names or ids, separated by commas, read whole and without case. A name
+ * hides each calendar of `calendars` (`[{ id, name }]`, or null before they load) with that name.
+ * An empty setting hides nothing.
+ */
+export function calendarFilter(source, calendars) {
+  if (typeof source !== "string") return () => false;
+  const words = new Set(
+    source
+      .slice(0, maxCalendarsLength)
+      .split(",")
+      .map((word) => word.trim().toLowerCase())
+      .filter((word) => word !== "")
+      .slice(0, maxCalendars),
+  );
+  if (words.size === 0) return () => false;
+  const ids = new Set(words);
+  for (const calendar of calendars ?? []) {
+    if (typeof calendar?.name === "string" && words.has(calendar.name.trim().toLowerCase()))
+      ids.add(String(calendar.id).toLowerCase());
+  }
+  return (calendarId) => ids.has(String(calendarId).toLowerCase());
+}
+
 /** The hours to look ahead, from the setting: a whole number from 1 to 24, 6 when not given. */
 export function hoursAhead(value) {
   const number = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
@@ -275,13 +304,18 @@ export function moveExample(value, anchor, shift) {
  * - `later`: the first timed event of today or tomorrow after the hours, else null.
  * - `next`: `later` when nothing starts soon, else null.
  *
- * `hidden(title)` hides an event (the `hideTitles` setting).
+ * `hidden(title)` hides an event by its title (the `hideTitles` setting), and
+ * `hiddenCalendar(calendarId)` by its calendar (the `hideCalendars` setting).
  */
-export function agenda(events, now, { hours = defaultHours, showAllDay = false, hidden = () => false } = {}) {
+export function agenda(
+  events,
+  now,
+  { hours = defaultHours, showAllDay = false, hidden = () => false, hiddenCalendar = () => false } = {},
+) {
   const time = now.getTime();
   const horizon = time + hours * hourMs;
   const today = dayOf(now);
-  const shown = events.filter((event) => !hidden(event.title));
+  const shown = events.filter((event) => !hidden(event.title) && !hiddenCalendar(event.calendarId));
   const timed = shown.filter((event) => !event.allDay).sort((a, b) => a.start - b.start || a.end - b.end);
   const running = timed
     .filter((event) => event.start.getTime() <= time && event.end.getTime() > time)

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   agenda,
+  calendarFilter,
   calmWords,
   chatText,
   endsWords,
@@ -203,6 +204,38 @@ test("the filter hides events from now, soon and next", () => {
   const result = agenda(events, now, { hidden: titleFilter("focus") });
   assert.deepEqual(result.now, []);
   assert.equal(result.soon[0].title, "Gym");
+});
+
+test("the calendar filter hides each calendar by its name or its id, without case", () => {
+  const calendars = [
+    { id: "work@example.com", name: "Work" },
+    { id: "holidays@example.com", name: "Holidays in Spain" },
+  ];
+  const hide = calendarFilter(" holidays in spain , WORK@example.com", calendars);
+  assert.equal(hide("holidays@example.com"), true);
+  assert.equal(hide("work@example.com"), true);
+  assert.equal(hide("personal@example.com"), false);
+  // A name is matched whole: a part of it hides nothing.
+  assert.equal(calendarFilter("Holidays", calendars)("holidays@example.com"), false);
+  assert.equal(calendarFilter("", calendars)("work@example.com"), false);
+  assert.equal(calendarFilter(undefined, calendars)("work@example.com"), false);
+  // With no list of calendars yet, the ids still count.
+  assert.equal(calendarFilter("work@example.com", null)("work@example.com"), true);
+});
+
+test("the calendar filter hides events from now, soon and next", () => {
+  const now = at("2026-03-11T14:20:00");
+  const events = readEvents([
+    timed("Standup", "2026-03-11T14:00:00", "2026-03-11T15:00:00", { calendarId: "work" }),
+    timed("Gym", "2026-03-11T16:00:00", "2026-03-11T17:00:00", { calendarId: "personal" }),
+    timed("Dinner", "2026-03-11T22:00:00", "2026-03-11T23:00:00", { calendarId: "personal" }),
+  ]);
+  const result = agenda(events, now, {
+    hiddenCalendar: calendarFilter("Personal", [{ id: "personal", name: "Personal" }]),
+  });
+  assert.equal(result.now[0].title, "Standup");
+  assert.deepEqual(result.soon, []);
+  assert.equal(result.later, null);
 });
 
 test("the hours to look ahead: 6 by default, from 1 to 24", () => {
