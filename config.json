@@ -2,5 +2,6 @@
   "unit": "celsius",
   "hoursAhead": 6,
   "showAllDay": false,
-  "hideTitles": "^focus time$"
+  "hideTitles": "^focus time$",
+  "hideCalendars": ""
 }

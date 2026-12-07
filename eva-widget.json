@@ -57,6 +57,15 @@
       "why": "The widget leaves out repeated events that you do not need to see.",
       "required": false,
       "default": ""
+    },
+    {
+      "id": "hideCalendars",
+      "type": "text",
+      "label": "Hide calendars",
+      "description": "Calendar names or ids, case-insensitive, separated by commas, such as Holidays, Family. Each event of a calendar that matches one of them does not show.",
+      "why": "The widget leaves out the calendars that you do not need to see, such as a calendar of holidays.",
+      "required": false,
+      "default": ""
     }
   ],
   "hosts": [

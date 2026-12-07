@@ -8,6 +8,7 @@
 import {
   addDays,
   agenda,
+  calendarFilter,
   calmWords,
   chatText,
   clockOf,
@@ -50,6 +51,8 @@ const state = {
   hours: 6,
   showAllDay: false,
   hidden: titleFilter(""),
+  /** The `hideCalendars` setting as the person wrote it: names match the calendars of each load. */
+  hideCalendars: "",
   /** loading, ready, off (Eva answers null) or error. */
   calendar: "loading",
   calendarAt: 0,
@@ -327,12 +330,18 @@ function drawWeather(now) {
     range.textContent = `${degrees(state.forecast.high)} / ${degrees(state.forecast.low)}`;
 }
 
+/** The `hideCalendars` setting as a test of a calendar id, with the names of the calendars loaded now. */
+function calendarHidden() {
+  return calendarFilter(state.hideCalendars, [...state.calendars.values()]);
+}
+
 /** The items of the list, the most urgent first: what runs now, what starts soon, today's all-day events. */
 function itemsAt(now) {
   const found = agenda(state.events, now, {
     hours: state.hours,
     showAllDay: state.showAllDay,
     hidden: state.hidden,
+    hiddenCalendar: calendarHidden(),
   });
   const items = [
     ...found.now.map((event) => ({ kind: "now", event })),
@@ -440,7 +449,8 @@ function drawTimeline(now) {
   box.hidden = !shown;
   if (!shown) return;
   const end = new Date(now.getTime() + state.hours * hourMs);
-  const events = state.events.filter((event) => !state.hidden(event.title));
+  const hiddenCalendar = calendarHidden();
+  const events = state.events.filter((event) => !state.hidden(event.title) && !hiddenCalendar(event.calendarId));
   const { bars, lanes } = timelineBars(events, now, end);
   const span = end.getTime() - now.getTime();
   const share = (date) => (date.getTime() - now.getTime()) / span;
@@ -649,6 +659,7 @@ async function start() {
   state.hours = hoursAhead(config.hoursAhead);
   state.showAllDay = config.showAllDay === true || config.showAllDay === "true";
   state.hidden = titleFilter(config.hideTitles);
+  state.hideCalendars = typeof config.hideCalendars === "string" ? config.hideCalendars : "";
   draw();
   await Promise.all([loadCalendar().then(draw), loadWeather().then(draw), hello()]);
   draw();
