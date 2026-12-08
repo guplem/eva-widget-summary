@@ -116,16 +116,19 @@ test("the contract refuses a calendar input with no access, or with a default", 
   assert.notDeepEqual(await checkWidget(withDefault), []);
 });
 
-test("the contract refuses an access on an input that is not a vault path or the calendar", async () => {
+test("the contract refuses an access on an input that is not a vault path, the calendar or the tasks", async () => {
   const folder = await manifestWith((manifest) => {
-    manifest.inputs[1].access = "read";
+    manifest.inputs.find((input) => input.id === "location").access = "read";
   });
   assert.notDeepEqual(await checkWidget(folder), []);
 });
 
-test("contract 3 takes the size header and the asks chat and open", async () => {
+test("contract 4 takes the size header, the asks chat and open, and the tasks to read", async () => {
   const manifest = JSON.parse(await readFile(join(widget, "eva-widget.json"), "utf8"));
-  assert.equal(manifest.contract, 3);
+  assert.equal(manifest.contract, 4);
+  const tasks = manifest.inputs.find((input) => input.type === "eva-google-tasks");
+  assert.equal(tasks.access, "read");
+  assert.equal(tasks.required, false);
   assert.equal(manifest.size, "header");
   assert.deepEqual(
     manifest.asks.map((entry) => entry.type),
@@ -133,7 +136,7 @@ test("contract 3 takes the size header and the asks chat and open", async () => 
   );
 });
 
-test("contract 3 refuses an unknown ask, and an ask twice", async () => {
+test("the contract refuses an unknown ask, and an ask twice", async () => {
   const unknown = await manifestWith((manifest) => {
     manifest.asks.push({ type: "delete", why: "A test." });
   });

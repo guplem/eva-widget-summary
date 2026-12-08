@@ -1,5 +1,5 @@
 {
-  "contract": 3,
+  "contract": 4,
   "name": "Summary",
   "entry": "index.html",
   "size": "header",
@@ -11,6 +11,15 @@
       "label": "Google Calendar",
       "description": "Your Google calendars and their events, through Eva's Google login.",
       "why": "The widget shows the events that happen now and the ones that start in the next hours, with how long until each. It only reads them, and it never sees your Google login. Without a Google login, it shows only the weather.",
+      "required": false
+    },
+    {
+      "id": "tasks",
+      "type": "eva-google-tasks",
+      "access": "read",
+      "label": "Google Tasks",
+      "description": "Your Google Tasks with a due day, through Eva's Google login.",
+      "why": "The widget strikes through each task that you marked as done, and shows today's tasks with no time next to the all-day events. It only reads them. Without it, a task with a time shows as a task, but never as done.",
       "required": false
     },
     {
@@ -62,7 +71,7 @@
       "id": "hideCalendars",
       "type": "text",
       "label": "Hide calendars",
-      "description": "Calendar names or ids, case-insensitive, separated by commas, such as Holidays, Family. Each event of a calendar that matches one of them does not show.",
+      "description": "Calendar names or ids, case-insensitive, separated by commas, such as Holidays, Family. Each event of a calendar that matches one of them does not show. Tasks hides the tasks with no time.",
       "why": "The widget leaves out the calendars that you do not need to see, such as a calendar of holidays.",
       "required": false,
       "default": ""

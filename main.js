@@ -2,6 +2,7 @@
 // host of its manifest), and to Eva's page by the asks of contract 3. Inside Eva, eva/google-calendar/
 // answers with the person's calendar and eva/location.json with the last location. On GitHub Pages
 // these paths do not exist, so the mock files under example/ answer, moved to the current time.
+// eva/google-tasks/ answers with the person's tasks, so the widget can tell a done task.
 // See the contract: https://github.com/guplem/eva/blob/main/docs/widgets.md
 //
 // summary.js and weather.js hold the logic. This file loads the data and draws it.
@@ -22,11 +23,14 @@ import {
   nextWords,
   readCalendars,
   readEvents,
+  readTasks,
   slotsFor,
   spanOf,
+  tasksCalendarId,
   timelineBars,
   titleFilter,
   untilWords,
+  withTasks,
 } from "./summary.js";
 import { changeWords, degrees, forecastUrl, hoursBetween, nextChange, pointOf, readForecast, sky } from "./weather.js";
 
@@ -58,6 +62,8 @@ const state = {
   calendarAt: 0,
   calendars: new Map(),
   events: [],
+  /** The tasks with a due day, or null when Eva gives none: no input, no login, or Tasks off. */
+  tasks: null,
   /** The shift of the mock events, fixed for the page, so a countdown runs on between two loads. */
   shift: null,
   /** loading, none (no location), ready or failed. */
@@ -83,23 +89,36 @@ async function request(address) {
   }
 }
 
-/** A calendar path of Eva, or its mock file when the path does not exist, as on GitHub Pages. */
-async function readCalendarPath(name, query = "") {
-  const eva = await request(`eva/google-calendar/${name}${query}`);
+/** A calendar or tasks path of Eva, or its mock file when the path does not exist, as on GitHub Pages. */
+async function readEvaPath(folder, name, query = "") {
+  const eva = await request(`eva/${folder}/${name}${query}`);
   if (eva.status === 200) return { example: false, body: eva.body };
   if (eva.status !== 404) return { failed: true };
-  const example = await request(`example/google-calendar/${name}`);
+  const example = await request(`example/${folder}/${name}`);
   return example.status === 200 ? { example: true, body: example.body } : { failed: true };
+}
+
+const readCalendarPath = (name, query = "") => readEvaPath("google-calendar", name, query);
+
+/** The tasks of the window. A failure keeps the tasks that the widget has: the tasks never stop the calendar. */
+async function loadTasks(query) {
+  const tasks = await readEvaPath("google-tasks", "tasks.json", query);
+  if (tasks.failed === true) return state.tasks;
+  if (!tasks.example) return readTasks(tasks.body);
+  state.shift ??= exampleShift(exampleAnchor, new Date());
+  return readTasks(moveExample(tasks.body, exampleAnchor, state.shift));
 }
 
 async function loadCalendar() {
   const today = dayOf(new Date());
   // From yesterday, so an event that started before midnight and runs on still shows.
   const query = `?from=${addDays(today, -1)}&to=${addDays(today, 1)}`;
-  const [calendars, events] = await Promise.all([
+  const [calendars, events, tasks] = await Promise.all([
     readCalendarPath("calendars.json"),
     readCalendarPath("events.json", query),
+    loadTasks(query),
   ]);
+  state.tasks = tasks;
   state.calendarAt = Date.now();
   clearTimeout(calendarTimer);
   calendarTimer = setTimeout(() => void loadCalendar().then(draw), calendarRefreshMs);
@@ -120,7 +139,7 @@ async function loadCalendar() {
     return;
   }
   state.calendars = new Map(list.map((calendar) => [calendar.id, calendar]));
-  state.events = found;
+  state.events = withTasks(found, state.tasks);
   state.calendar = "ready";
 }
 
@@ -284,6 +303,7 @@ function icon(kind, isDay = true) {
 function paint(node, event) {
   if (event.task) {
     node.classList.add("is-task");
+    if (event.done) node.classList.add("is-done");
     return node;
   }
   const colour = state.calendars.get(event.calendarId)?.color ?? null;
@@ -291,27 +311,35 @@ function paint(node, event) {
   return node;
 }
 
-/** The box to tick before the title of a task, as in the Calendar widget. A screen reader reads it. */
-function taskMark() {
+/** The box before the title of a task, ticked when it is done, as in the Calendar widget. A screen reader reads it. */
+function taskMark(done) {
   const mark = element("span", "task-mark");
   mark.setAttribute("role", "img");
-  mark.setAttribute("aria-label", "Task");
+  mark.setAttribute("aria-label", done ? "Done task" : "Task");
   const picture = svg("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" });
   picture.append(svg("rect", { x: 2.5, y: 2.5, width: 11, height: 11, rx: 2.5 }));
+  if (done) picture.append(svg("path", { d: "M5.2 8.2l2 2 3.8-4.2" }));
   mark.append(picture);
   return mark;
 }
 
-/** The title of an item for a screen reader: "Task: Print the form" for a task. */
+/** The title of an item for a screen reader: "Task: Print the form", or "Done task: …". */
 function spokenTitle(event) {
-  return event.task ? `Task: ${event.title}` : event.title;
+  if (!event.task) return event.title;
+  return `${event.done ? "Done task" : "Task"}: ${event.title}`;
 }
 
 /** The words of an item: what it is, and how long until it ends or starts. */
 function whenWords(item, now) {
   if (item.kind === "now") return endsWords(item.event.end - now);
   if (item.kind === "soon") return untilWords(item.event.start - now);
-  return "All day";
+  return allDayWords(item.event);
+}
+
+/** The words of an all-day item: "All day", or for a task with no time "Due today" or "Done". */
+function allDayWords(event) {
+  if (!event.task) return "All day";
+  return event.done ? "Done" : "Due today";
 }
 
 // --- Drawing -------------------------------------------------------------------------------------
@@ -356,7 +384,9 @@ function drawWeather(now) {
 
 /** The `hideCalendars` setting as a test of a calendar id, with the names of the calendars loaded now. */
 function calendarHidden() {
-  return calendarFilter(state.hideCalendars, [...state.calendars.values()]);
+  // The tasks with no time are the calendar "Tasks", as in the legend of the Calendar widget.
+  const tasks = { id: tasksCalendarId, name: "Tasks" };
+  return calendarFilter(state.hideCalendars, [...state.calendars.values(), tasks]);
 }
 
 /** The items of the list, the most urgent first: what runs now, what starts soon, today's all-day events. */
@@ -382,7 +412,7 @@ function eventButton(item, now) {
   const words = whenWords(item, now);
   button.setAttribute("aria-label", `${spokenTitle(item.event)}, ${words}`);
   const title = element("span", "event-title", item.event.title);
-  if (item.event.task) title.prepend(taskMark());
+  if (item.event.task) title.prepend(taskMark(item.event.done));
   button.append(
     element("span", "event-bar"),
     title,
@@ -516,7 +546,7 @@ function drawTimeline(now) {
     node.style.setProperty("--lane", String(bar.lane));
     node.setAttribute("aria-label", `${spokenTitle(bar.event)}, ${spanOf(bar.event)}`);
     const title = element("span", "timeline-title", bar.event.title);
-    if (bar.event.task) title.prepend(taskMark());
+    if (bar.event.task) title.prepend(taskMark(bar.event.done));
     node.append(title);
     node.addEventListener("click", () => openMenu(bar.event, node));
     track.append(node);
@@ -620,7 +650,7 @@ function openMenu(event, anchor) {
   }
   if (actions.length === 0) actions.push(element("p", "menu-empty", "Open Eva to chat about this event."));
   const when = event.allDay
-    ? "All day"
+    ? allDayWords(event)
     : event.start > now
       ? `${spanOf(event)} · ${untilWords(event.start - now)}`
       : `${spanOf(event)} · ${endsWords(event.end - now)}`;

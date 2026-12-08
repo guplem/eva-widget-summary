@@ -10,9 +10,11 @@ import {
   fakeConfig,
   fakeEvaCalendar,
   fakeEvaLocation,
+  fakeEvaTasks,
   fakeWeather,
   open,
   openInFakeEva,
+  taskOn,
   testNow,
 } from "./helpers.js";
 
@@ -254,9 +256,9 @@ test.describe("the settings", () => {
 
   test("hideCalendars hides each event of the calendars that it names", async ({ page }) => {
     await fakeWeather(page);
-    await fakeConfig(page, { hideCalendars: "personal, holidays@example.com", showAllDay: true });
+    await fakeConfig(page, { hideCalendars: "personal, holidays@example.com, tasks", showAllDay: true });
     await open(page, "full");
-    // Gym and the plumber are in Personal, the holiday in Holidays.
+    // Gym and the plumber are in Personal, the holiday in Holidays, and "Tasks" hides the mock tasks.
     await expect(page.locator(".event-title")).toHaveText(["Design review", "Focus time"]);
     await expect(page.locator(".timeline-bar", { hasText: "Gym" })).toHaveCount(0);
     await expect(event(page, "Local holiday")).toHaveCount(0);
@@ -303,6 +305,73 @@ test.describe("the colours of the Calendar widget", () => {
       "href",
       "https://tasks.google.com/task/AbC_12",
     );
+  });
+});
+
+test.describe("the tasks of Google Tasks", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await fakeWeather(page);
+  });
+
+  // Google Calendar shows a Google Task with a time as an event that links to the task by its web
+  // id; the Tasks API id is that web id in base64url.
+  const mirror = eventAt("Print the form", 30, 60, {
+    description: "To make edits, please go to: https://tasks.google.com/task/BCXV8h18mgalFWXi",
+  });
+
+  test("the event of a done task is ticked, struck through and dim", async ({ page }) => {
+    await fakeEvaCalendar(page, { calendars, events: [eventAt("Review", -10, 30), mirror] });
+    await fakeEvaTasks(page, { tasks: [taskOn("Print the form", { id: "QkNYVjhoMThtZ2FsRldYaQ", completed: true })] });
+    await open(page, "full");
+    const node = event(page, "Print the form");
+    await expect(node).toHaveClass(/is-done/);
+    await expect(node.locator(".task-mark")).toHaveAttribute("aria-label", "Done task");
+    await expect(node).toHaveAttribute("aria-label", "Done task: Print the form, in 30 min");
+    await expect(node.locator(".event-title")).toHaveCSS("text-decoration-line", "line-through");
+    await expect(page.locator(".timeline-bar.is-done", { hasText: "Print the form" })).toHaveCount(1);
+  });
+
+  test("a task that is not done stays a task, not struck through", async ({ page }) => {
+    await fakeEvaCalendar(page, { calendars, events: [mirror] });
+    await fakeEvaTasks(page, { tasks: [taskOn("Print the form", { id: "QkNYVjhoMThtZ2FsRldYaQ" })] });
+    await open(page, "full");
+    await expect(event(page, "Print the form")).toHaveClass(/is-task/);
+    await expect(event(page, "Print the form")).not.toHaveClass(/is-done/);
+    await expect(page.locator(".event")).toHaveCount(1);
+  });
+
+  test("today's tasks with no time show with the all-day events, a done one struck through", async ({ page }) => {
+    await fakeConfig(page, { showAllDay: true });
+    await fakeEvaCalendar(page, { calendars, events: [eventAt("Review", -10, 30)] });
+    await fakeEvaTasks(page, {
+      tasks: [
+        taskOn("Call the bank"),
+        taskOn("Water the plants", { completed: true }),
+        taskOn("Later", { dueDate: "2026-03-12" }),
+      ],
+    });
+    await open(page, "full");
+    await expect(page.locator(".event-title")).toHaveText(["Review", "Call the bank", "Water the plants"]);
+    await expect(event(page, "Call the bank")).toContainText("Due today");
+    await expect(event(page, "Water the plants")).toHaveClass(/is-done/);
+    await expect(event(page, "Water the plants")).toContainText("Done");
+  });
+
+  test("Tasks off or failing: the events still show, and a task is never shown as done", async ({ page }) => {
+    await fakeEvaCalendar(page, { calendars, events: [mirror] });
+    await fakeEvaTasks(page, { status: 500 });
+    await open(page, "full");
+    await expect(event(page, "Print the form")).toHaveClass(/is-task/);
+    await expect(event(page, "Print the form")).not.toHaveClass(/is-done/);
+  });
+
+  test("outside Eva the mock tasks show, one of them done", async ({ page }) => {
+    await fakeConfig(page, { showAllDay: true });
+    await open(page, "full");
+    await expect(event(page, "Pay the electricity bill")).toContainText("Due today");
+    await expect(event(page, "Send the sprint notes")).toHaveClass(/is-done/);
+    await expect(event(page, "Book the car service")).toHaveCount(0);
   });
 });
 

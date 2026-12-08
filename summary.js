@@ -97,7 +97,8 @@ function projectOf(value) {
  * `end` as dates; an all-day event gets `allDay: true` with `date` and `endDate`. A timed event
  * from a midnight to a later midnight is an all-day event, as Google Calendar shows it. An event
  * that a person or a tool wrote with fewer fields is kept when it can be shown. `task` is true for
- * the event of a Google Task, whose `link` then opens the task.
+ * the event of a Google Task, whose `link` then opens the task. `done` stays false: only the tasks
+ * of `eva/google-tasks/` tell a done task (see `withTasks`).
  */
 export function readEvents(value) {
   if (!Array.isArray(value)) return null;
@@ -112,6 +113,7 @@ export function readEvents(value) {
       place: typeof item.place === "string" && item.place !== "" ? item.place : null,
       link: taskLink ?? safeLink(item.link),
       task: taskLink !== null,
+      done: false,
       description: typeof item.description === "string" && item.description !== "" ? item.description : null,
       project: projectOf(item.project),
     };
@@ -132,6 +134,88 @@ export function readEvents(value) {
     events.push({ ...base, allDay: false, start, end: safeEnd });
   }
   return events;
+}
+
+/** The calendar id of a task with no time, as in the Calendar widget: no Google calendar has it. */
+export const tasksCalendarId = "eva-google-tasks";
+
+/**
+ * The tasks of `eva/google-tasks/tasks.json`, as `{ id, title, date, done, link, description }`,
+ * or null for Eva's `null` answer. Google keeps only the day of a due date. A task with no due day
+ * is dropped.
+ */
+export function readTasks(value) {
+  if (!Array.isArray(value)) return null;
+  const tasks = [];
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) continue;
+    if (typeof item.dueDate !== "string" || !isoDay.test(item.dueDate)) continue;
+    tasks.push({
+      id: typeof item.id === "string" ? item.id : "",
+      title: typeof item.title === "string" && item.title.trim() !== "" ? item.title.trim() : "Untitled task",
+      date: item.dueDate,
+      done: item.completed === true,
+      link: safeLink(item.link),
+      description: typeof item.notes === "string" && item.notes.trim() !== "" ? item.notes : null,
+    });
+  }
+  return tasks;
+}
+
+/**
+ * The Tasks API id of the task that an event shows, or null. Its link opens the task by its web id,
+ * and the Tasks API id is that web id in base64url with no padding, as the Calendar widget reads it.
+ */
+function taskIdOf(event) {
+  const webId = event.task === true && typeof event.link === "string" ? event.link.split("/").pop() : "";
+  if (webId === "") return null;
+  try {
+    return btoa(webId).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The events with the tasks, as the Calendar widget joins them. The event of a task on its due day
+ * keeps its time and takes `done` from the task. Each other task shows as an all-day task of its
+ * due day, and an all-day event of a task drops for it, so each task shows once. With no tasks
+ * (null: no input, no login or Tasks off), the events stay as they are.
+ */
+export function withTasks(events, tasks) {
+  if (tasks === null) return events;
+  const byId = new Map(tasks.map((task) => [task.id.replace(/=+$/, ""), task]));
+  const timed = new Set();
+  const shown = [];
+  for (const event of events) {
+    const id = taskIdOf(event);
+    const found = id === null ? undefined : byId.get(id);
+    const task =
+      found !== undefined && (event.allDay ? event.date : dayOf(event.start)) === found.date ? found : undefined;
+    if (task === undefined) shown.push(event);
+    else if (!event.allDay && !timed.has(task)) {
+      timed.add(task);
+      shown.push({ ...event, done: task.done });
+    }
+  }
+  for (const task of tasks) {
+    if (timed.has(task)) continue;
+    shown.push({
+      id: `task-${task.id}`,
+      calendarId: tasksCalendarId,
+      title: task.title,
+      place: null,
+      link: task.link,
+      description: task.description,
+      project: null,
+      task: true,
+      done: task.done,
+      allDay: true,
+      date: task.date,
+      endDate: task.date,
+    });
+  }
+  return shown;
 }
 
 /**
@@ -291,7 +375,8 @@ export function exampleShift(anchor, now) {
 
 /**
  * The example events of the demo, moved by `shift` milliseconds, so they always sit around now: one
- * runs now, and two start soon. An all-day event moves by whole days, from the day of `anchor`.
+ * runs now, and two start soon. An all-day event and a mock task move by whole days, from the day
+ * of `anchor`.
  */
 export function moveExample(value, anchor, shift) {
   if (!Array.isArray(value)) return value;
@@ -306,6 +391,7 @@ export function moveExample(value, anchor, shift) {
     ...event,
     ...("date" in event ? { date: moveDay(event.date), endDate: moveDay(event.endDate) } : {}),
     ...("startAt" in event ? { startAt: moveTime(event.startAt), endAt: moveTime(event.endAt) } : {}),
+    ...("dueDate" in event ? { dueDate: moveDay(event.dueDate) } : {}),
   }));
 }
 

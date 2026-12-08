@@ -108,6 +108,33 @@ export function eventAt(title, fromMinutes, toMinutes, extra = {}) {
 export const calendars = [{ id: "work@example.com", name: "Work", color: "#3f51b5", primary: true }];
 
 /**
+ * Answers eva/google-tasks/ as Eva does: `tasks` as the body of tasks.json (null for "no Google
+ * login or Tasks off"), or `status` for a failure.
+ */
+export async function fakeEvaTasks(page, { tasks = null, status = 200 } = {}) {
+  await page.route("**/eva/google-tasks/**", (route) => {
+    if (status !== 200) return route.fulfill({ status });
+    const body = new URL(route.request().url()).pathname.endsWith("/lists.json") ? [] : tasks;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+}
+
+/** A task of Eva's tasks.json, due on the day of `testNow`. */
+export function taskOn(title, extra = {}) {
+  return {
+    id: title,
+    listId: "home",
+    title,
+    dueDate: "2026-03-11",
+    completed: false,
+    completedAt: null,
+    notes: null,
+    link: "https://tasks.google.com/",
+    ...extra,
+  };
+}
+
+/**
  * Opens the widget at a size, at the time of the tests, and waits until it has drawn. `install`
  * installs a fake clock that the test moves on with `page.clock.runFor`.
  */

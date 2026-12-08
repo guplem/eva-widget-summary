@@ -17,10 +17,12 @@ import {
   moveExample,
   nextWords,
   readEvents,
+  readTasks,
   slotsFor,
   timelineBars,
   titleFilter,
   untilWords,
+  withTasks,
 } from "../summary.js";
 
 /** A timed event, from two local times such as "2026-03-11T14:00". */
@@ -71,6 +73,102 @@ test("readEvents marks a task: the event that Google Calendar shows for a Google
   assert.equal(task.link, "https://tasks.google.com/task/AbC_12-x");
   assert.equal(event.task, false);
   assert.equal(other.task, false);
+});
+
+/** A task of tasks.json, as Eva answers it. */
+function task(extra = {}) {
+  return {
+    id: "QkNYVjhoMThtZ2FsRldYaQ",
+    listId: "home",
+    title: "Print the form",
+    dueDate: "2026-03-11",
+    completed: false,
+    completedAt: null,
+    notes: null,
+    link: "https://tasks.google.com/task/BCXV8h18mgalFWXi",
+    ...extra,
+  };
+}
+
+const mirrorText =
+  "Changes made to the title, description or attachments will not be saved. To make edits, please go to: https://tasks.google.com/task/BCXV8h18mgalFWXi";
+
+test("readTasks keeps each task with a due day, and whether it is done", () => {
+  const tasks = readTasks([
+    task({ completed: true, completedAt: "2026-03-11T10:00:00.000Z" }),
+    task({ id: "b", title: " ", dueDate: "2026-03-12" }),
+    task({ id: "c", dueDate: null }),
+    "nonsense",
+  ]);
+  assert.equal(tasks.length, 2);
+  assert.deepEqual(
+    { ...tasks[0] },
+    {
+      id: "QkNYVjhoMThtZ2FsRldYaQ",
+      title: "Print the form",
+      date: "2026-03-11",
+      done: true,
+      link: "https://tasks.google.com/task/BCXV8h18mgalFWXi",
+      description: null,
+    },
+  );
+  assert.equal(tasks[1].title, "Untitled task");
+  assert.equal(tasks[1].done, false);
+  assert.equal(readTasks(null), null);
+});
+
+test("withTasks marks the event of a done task as done, and keeps it at its time", () => {
+  const events = readEvents([
+    timed("Print the form", "2026-03-11T16:00:00+01:00", "2026-03-11T16:30:00+01:00", { description: mirrorText }),
+    timed("Review", "2026-03-11T10:00:00+01:00", "2026-03-11T11:00:00+01:00"),
+  ]);
+  const [mirror, review] = withTasks(events, readTasks([task({ completed: true })]));
+  assert.equal(mirror.task, true);
+  assert.equal(mirror.done, true);
+  assert.equal(mirror.allDay, false);
+  assert.equal(review.done, false);
+  // The same task, not done yet.
+  assert.equal(withTasks(events, readTasks([task()]))[0].done, false);
+});
+
+test("withTasks adds a task with no time as an all-day task of its day, and shows each task once", () => {
+  const events = readEvents([
+    timed("Print the form", "2026-03-11T16:00:00+01:00", "2026-03-11T16:30:00+01:00", { description: mirrorText }),
+  ]);
+  const shown = withTasks(events, readTasks([task(), task({ id: "other", title: "Call the bank", completed: true })]));
+  assert.equal(shown.length, 2);
+  const bank = shown.find((item) => item.title === "Call the bank");
+  assert.equal(bank.allDay, true);
+  assert.equal(bank.task, true);
+  assert.equal(bank.done, true);
+  assert.equal(bank.date, "2026-03-11");
+  // A task of the mirror event on another day is another task: the event stays as it is.
+  const late = withTasks(events, readTasks([task({ dueDate: "2026-03-12" })]));
+  assert.equal(late.length, 2);
+  assert.equal(late[0].done, false);
+});
+
+test("without the tasks, an event of a task is a task that the widget cannot tell done", () => {
+  const events = readEvents([
+    timed("Print the form", "2026-03-11T16:00:00+01:00", "2026-03-11T16:30:00+01:00", { description: mirrorText }),
+  ]);
+  assert.deepEqual(withTasks(events, null), events);
+  assert.equal(events[0].done, false);
+});
+
+test("all-day tasks of today show with the all-day events, and a done one stays, struck through", () => {
+  const events = withTasks([], readTasks([task({ completed: true }), task({ id: "x", dueDate: "2026-03-12" })]));
+  const now = at("2026-03-11T12:00:00+01:00");
+  assert.deepEqual(
+    agenda(events, now, { showAllDay: true }).allDay.map((item) => item.title),
+    ["Print the form"],
+  );
+  assert.deepEqual(agenda(events, now).allDay, []);
+});
+
+test("the mock tasks move by whole days with the mock events", () => {
+  const [moved] = moveExample([{ id: "t", dueDate: "2026-01-01" }], "2026-01-01T12:00:00", 2 * 86_400_000);
+  assert.equal(moved.dueDate, "2026-01-03");
 });
 
 test("readEvents makes a midnight-to-midnight event an all-day one", () => {
