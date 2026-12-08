@@ -194,11 +194,28 @@ button {
   width: 100%;
   min-width: 0;
   padding: 4px 10px 4px 6px;
-  border: 1px solid var(--line, #d9dce5);
+  border: 1px solid transparent;
   border-radius: 10px;
-  background: var(--chip, #eef0f5);
+  background: color-mix(in srgb, var(--calendar-colour, var(--accent, #3b82f6)) var(--tint), var(--panel, #ffffff));
+  color: var(--ink, #1f2430);
   text-align: left;
   cursor: pointer;
+}
+
+/*
+ * An event and its bar on the timeline are filled with a tint of its calendar's colour, as in the
+ * Calendar widget: strong enough to tell calendars apart, light enough for the ink to read on it.
+ */
+.event,
+.timeline-bar {
+  --tint: 30%;
+}
+
+@media (prefers-color-scheme: dark) {
+  .event,
+  .timeline-bar {
+    --tint: 42%;
+  }
 }
 
 .event-bar {
@@ -233,27 +250,61 @@ button {
   font-size: 12px;
 }
 
-/* What runs now stands out: the main colour, and its countdown to the end. */
-.event[data-kind="now"] {
-  border-color: transparent;
-  background: var(--soft, #e6efff);
+.event .event-when {
+  color: color-mix(in srgb, var(--ink, #1f2430) 72%, transparent);
 }
 
-.event[data-kind="now"] .event-bar {
-  background: var(--accent, #3b82f6);
+/* What runs now stands out: an outline in its colour, and its countdown to the end. */
+.event[data-kind="now"] {
+  border-color: var(--calendar-colour, var(--accent, #3b82f6));
 }
 
 .event[data-kind="now"] .event-when {
-  color: var(--soft-ink, #1e40af);
+  color: var(--ink, #1f2430);
   font-weight: 600;
 }
 
-.event[data-kind="allday"] {
-  border-style: dashed;
-  background: transparent;
+/*
+ * A task, as in the Calendar widget: a box to tick before its title, a light fill and a dashed
+ * outline, so it never reads as an event.
+ */
+.event.is-task,
+.timeline-bar.is-task {
+  border: 1px dashed color-mix(in srgb, var(--calendar-colour, var(--accent, #3b82f6)) 70%, transparent);
+  background: color-mix(in srgb, var(--calendar-colour, var(--accent, #3b82f6)) 8%, var(--panel, #ffffff));
 }
 
-.event:hover,
+.event.is-task[data-kind="now"] {
+  border-color: var(--calendar-colour, var(--accent, #3b82f6));
+}
+
+.event.is-task {
+  grid-template-columns: 0 minmax(0, 1fr);
+  column-gap: 4px;
+}
+
+.event.is-task .event-bar {
+  visibility: hidden;
+}
+
+.task-mark {
+  display: inline-flex;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+.task-mark svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: var(--accent, #3b82f6);
+  stroke-width: 1.5;
+}
+
+.event:hover {
+  border-color: var(--calendar-colour, var(--accent, #3b82f6));
+}
+
 .more:hover {
   border-color: var(--accent, #3b82f6);
 }
@@ -408,15 +459,15 @@ button {
   overflow: hidden;
   border: none;
   border-radius: 6px;
-  background: var(--calendar-colour, var(--accent, #3b82f6));
-  color: var(--on-accent, #ffffff);
+  background: color-mix(in srgb, var(--calendar-colour, var(--accent, #3b82f6)) var(--tint), var(--panel, #ffffff));
+  color: var(--ink, #1f2430);
   font-size: 12px;
   text-align: left;
   cursor: pointer;
 }
 
 .timeline-bar[data-kind="now"] {
-  box-shadow: inset 0 0 0 2px var(--panel, #ffffff);
+  box-shadow: inset 0 0 0 1.5px var(--calendar-colour, var(--accent, #3b82f6));
 }
 
 .timeline-title {

@@ -270,6 +270,42 @@ test.describe("the settings", () => {
   });
 });
 
+test.describe("the colours of the Calendar widget", () => {
+  test("an event is filled with a tint of its calendar's colour, also when it runs now", async ({ page }) => {
+    await fakeWeather(page);
+    await fakeEvaCalendar(page, { calendars, events: [eventAt("Review", -10, 30), eventAt("Lunch", 60, 120)] });
+    await open(page, "full");
+    for (const title of ["Review", "Lunch"]) {
+      const node = event(page, title);
+      await expect(node).not.toHaveClass(/is-task/);
+      // 30% of the Work colour #3f51b5 over the white panel, as the Calendar widget fills an event.
+      await expect(node).toHaveCSS("background-color", /^(rgb\(197, 203, 233\)|color\(srgb 0\.77)/);
+    }
+  });
+
+  test("a task has a box to tick, a dashed outline, and the colour of the Calendar widget's tasks", async ({
+    page,
+  }) => {
+    await fakeWeather(page);
+    const task = eventAt("Print the form", 30, 60, { description: "https://tasks.google.com/task/AbC_12" });
+    await fakeEvaCalendar(page, { calendars, events: [eventAt("Review", -10, 30), task] });
+    await open(page, "full");
+    const node = event(page, "Print the form");
+    await expect(node).toHaveClass(/is-task/);
+    await expect(node).toHaveCSS("border-top-style", "dashed");
+    await expect(node.locator(".task-mark")).toHaveAttribute("aria-label", "Task");
+    await expect(node).toHaveAttribute("aria-label", "Task: Print the form, in 30 min");
+    // The Calendar widget draws the tasks in its own colour, not in the colour of a calendar.
+    expect(await node.evaluate((button) => button.style.getPropertyValue("--calendar-colour"))).toBe("");
+    await expect(page.locator(".timeline-bar.is-task", { hasText: "Print the form" })).toHaveCount(1);
+    await node.click();
+    await expect(page.locator(".menu-action", { hasText: "See in Google Tasks" })).toHaveAttribute(
+      "href",
+      "https://tasks.google.com/task/AbC_12",
+    );
+  });
+});
+
 test.describe("the menu of an event", () => {
   test.beforeEach(async ({ page }) => {
     await fakeWeather(page);

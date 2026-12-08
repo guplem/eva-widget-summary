@@ -55,6 +55,24 @@ test("readEvents keeps a timed event, an all-day event, the description and the 
   assert.equal(readEvents(null), null);
 });
 
+test("readEvents marks a task: the event that Google Calendar shows for a Google Task with a time", () => {
+  const [task, event, other] = readEvents([
+    timed("Print the form", "2026-03-11T16:00:00+01:00", "2026-03-11T16:30:00+01:00", {
+      description: "https://tasks.google.com/task/AbC_12-x?sa=6",
+      link: "https://calendar.google.com/calendar/event?eid=1",
+    }),
+    timed("Review", "2026-03-11T10:00:00+01:00", "2026-03-11T11:00:00+01:00", { description: "Bring the notes" }),
+    timed("Notes", "2026-03-11T12:00:00+01:00", "2026-03-11T12:30:00+01:00", {
+      description: "See http://tasks.google.com/task/AbC",
+    }),
+  ]);
+  assert.equal(task.task, true);
+  // A tap opens the task in Google Tasks, as in the Calendar widget.
+  assert.equal(task.link, "https://tasks.google.com/task/AbC_12-x");
+  assert.equal(event.task, false);
+  assert.equal(other.task, false);
+});
+
 test("readEvents makes a midnight-to-midnight event an all-day one", () => {
   const [event] = readEvents([timed("Trip", "2026-03-11T00:00:00", "2026-03-13T00:00:00")]);
   assert.equal(event.allDay, true);

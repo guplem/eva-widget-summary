@@ -72,6 +72,17 @@ function isMidnight(date) {
   return date.getHours() === 0 && date.getMinutes() === 0 && date.getSeconds() === 0 && date.getMilliseconds() === 0;
 }
 
+/**
+ * The link to a Google Task in the description of an event. Google Calendar shows a task that has
+ * a time as such an event, and the Calendar widget draws it as a task (guplem/eva#1198).
+ */
+const taskLinkPattern = /https:\/\/tasks\.google\.com\/task\/[A-Za-z0-9_-]+/;
+
+/** The address of the Google Task that an event shows, or null when the event is no task. */
+export function taskLinkOf(description) {
+  return typeof description === "string" ? (taskLinkPattern.exec(description)?.[0] ?? null) : null;
+}
+
 /** The project of an event (contract 3), or null: `{ id, title, path }`. */
 function projectOf(value) {
   if (typeof value !== "object" || value === null) return null;
@@ -85,19 +96,22 @@ function projectOf(value) {
  * The events of `events.json`, or null for Eva's `null` answer. A timed event gets `start` and
  * `end` as dates; an all-day event gets `allDay: true` with `date` and `endDate`. A timed event
  * from a midnight to a later midnight is an all-day event, as Google Calendar shows it. An event
- * that a person or a tool wrote with fewer fields is kept when it can be shown.
+ * that a person or a tool wrote with fewer fields is kept when it can be shown. `task` is true for
+ * the event of a Google Task, whose `link` then opens the task.
  */
 export function readEvents(value) {
   if (!Array.isArray(value)) return null;
   const events = [];
   for (const item of value) {
     if (typeof item !== "object" || item === null) continue;
+    const taskLink = taskLinkOf(item.description);
     const base = {
       id: typeof item.id === "string" ? item.id : "",
       calendarId: typeof item.calendarId === "string" ? item.calendarId : "",
       title: typeof item.title === "string" && item.title.trim() !== "" ? item.title.trim() : noTitle,
       place: typeof item.place === "string" && item.place !== "" ? item.place : null,
-      link: safeLink(item.link),
+      link: taskLink ?? safeLink(item.link),
+      task: taskLink !== null,
       description: typeof item.description === "string" && item.description !== "" ? item.description : null,
       project: projectOf(item.project),
     };
@@ -409,7 +423,7 @@ export function chatText(event, now) {
   const when = event.allDay
     ? `${event.date === dayOf(now) ? "today" : event.date}, all day`
     : `${dayOf(event.start) === dayOf(now) ? "today" : dayOf(event.start)} ${spanOf(event)}`;
-  const parts = [`Let us talk about my event "${event.title}" (${when}`];
+  const parts = [`Let us talk about my ${event.task === true ? "task" : "event"} "${event.title}" (${when}`];
   if (event.place !== null) parts.push(`, ${event.place}`);
   parts.push(").");
   if (event.project !== null) parts.push(` It belongs to my project "${event.project.title}" (${event.project.path}).`);
