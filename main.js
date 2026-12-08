@@ -276,11 +276,35 @@ function icon(kind, isDay = true) {
   return picture;
 }
 
-/** Gives a node the colour of its calendar. The CSS object model is not an inline style: Eva's policy allows it. */
+/**
+ * Gives a node the colour of its calendar, as the Calendar widget does. A task takes the colour of
+ * the Calendar widget's tasks, the main colour, with the class `is-task`. The CSS object model is
+ * not an inline style: Eva's policy allows it.
+ */
 function paint(node, event) {
+  if (event.task) {
+    node.classList.add("is-task");
+    return node;
+  }
   const colour = state.calendars.get(event.calendarId)?.color ?? null;
   if (colour !== null) node.style.setProperty("--calendar-colour", colour);
   return node;
+}
+
+/** The box to tick before the title of a task, as in the Calendar widget. A screen reader reads it. */
+function taskMark() {
+  const mark = element("span", "task-mark");
+  mark.setAttribute("role", "img");
+  mark.setAttribute("aria-label", "Task");
+  const picture = svg("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" });
+  picture.append(svg("rect", { x: 2.5, y: 2.5, width: 11, height: 11, rx: 2.5 }));
+  mark.append(picture);
+  return mark;
+}
+
+/** The title of an item for a screen reader: "Task: Print the form" for a task. */
+function spokenTitle(event) {
+  return event.task ? `Task: ${event.title}` : event.title;
 }
 
 /** The words of an item: what it is, and how long until it ends or starts. */
@@ -356,10 +380,12 @@ function eventButton(item, now) {
   button.type = "button";
   button.dataset.kind = item.kind;
   const words = whenWords(item, now);
-  button.setAttribute("aria-label", `${item.event.title}, ${words}`);
+  button.setAttribute("aria-label", `${spokenTitle(item.event)}, ${words}`);
+  const title = element("span", "event-title", item.event.title);
+  if (item.event.task) title.prepend(taskMark());
   button.append(
     element("span", "event-bar"),
-    element("span", "event-title", item.event.title),
+    title,
     element("span", "event-sep", " · "),
     element("span", "event-when", words),
   );
@@ -488,8 +514,10 @@ function drawTimeline(now) {
     node.style.setProperty("--left", String(bar.left));
     node.style.setProperty("--width", String(bar.width));
     node.style.setProperty("--lane", String(bar.lane));
-    node.setAttribute("aria-label", `${bar.event.title}, ${spanOf(bar.event)}`);
-    node.append(element("span", "timeline-title", bar.event.title));
+    node.setAttribute("aria-label", `${spokenTitle(bar.event)}, ${spanOf(bar.event)}`);
+    const title = element("span", "timeline-title", bar.event.title);
+    if (bar.event.task) title.prepend(taskMark());
+    node.append(title);
     node.addEventListener("click", () => openMenu(bar.event, node));
     track.append(node);
   }
@@ -562,7 +590,7 @@ function openMenu(event, anchor) {
   const actions = [];
   if (state.asks.has("chat")) {
     actions.push(
-      menuButton("Start a chat about this event", () => {
+      menuButton(event.task ? "Start a chat about this task" : "Start a chat about this event", () => {
         const answer = ask({ ask: "chat", text: chatText(event, now) });
         closeMenu();
         void answer.then((result) => {
@@ -572,7 +600,7 @@ function openMenu(event, anchor) {
     );
   }
   if (event.link !== null) {
-    const link = element("a", "menu-action", "See in Google Calendar");
+    const link = element("a", "menu-action", event.task ? "See in Google Tasks" : "See in Google Calendar");
     link.href = event.link;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
@@ -597,14 +625,14 @@ function openMenu(event, anchor) {
       ? `${spanOf(event)} · ${untilWords(event.start - now)}`
       : `${spanOf(event)} · ${endsWords(event.end - now)}`;
   const place = event.place === null ? "" : ` · ${event.place}`;
-  showMenu(event.title, `${when}${place}`, actions, anchor);
+  showMenu(spokenTitle(event), `${when}${place}`, actions, anchor);
 }
 
 /** The list behind the "+N" chip: each event opens its own menu. */
 function openList(items, anchor) {
   const now = new Date();
   const actions = items.map((item) =>
-    menuButton(`${item.event.title} · ${whenWords(item, now)}`, () => openMenu(item.event, anchor)),
+    menuButton(`${spokenTitle(item.event)} · ${whenWords(item, now)}`, () => openMenu(item.event, anchor)),
   );
   menuEvent = null;
   showMenu(`${String(items.length)} more`, "", actions, anchor);
