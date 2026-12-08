@@ -301,6 +301,16 @@ button {
   stroke-width: 1.5;
 }
 
+/* A done task, as in the Calendar widget: ticked, struck through and dim. */
+.is-task.is-done {
+  opacity: 0.6;
+}
+
+.is-task.is-done .event-title,
+.is-task.is-done .timeline-title {
+  text-decoration: line-through;
+}
+
 .event:hover {
   border-color: var(--calendar-colour, var(--accent, #3b82f6));
 }
